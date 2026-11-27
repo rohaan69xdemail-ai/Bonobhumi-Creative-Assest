@@ -1176,61 +1176,18 @@ end $$;</pre>
         populateSelects();
         renderAll();
 
-        if (realtimeChannel) supabaseClient.removeChannel(realtimeChannel);
-        realtimeChannel = supabaseClient
-          .channel('bonobhumi-custody-live')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'bonobhumi_assets' }, async () => {
-            const { data } = await supabaseClient.from('bonobhumi_assets').select('*').order('code', { ascending: true });
-            if (data) {
-              state.assets = data.map(r => ({
-                id: r.id,
-                code: r.code,
-                name: r.name,
-                category: r.category,
-                specs: r.specs || '',
-                holder: r.holder,
-                location: LOCKED_LOCATION,
-                condition: r.condition === 'Needs Service' ? 'Needs Service' : 'Good',
-                updatedAt: r.updated_at
-              }));
-              state.assets.forEach(a => ensureMemberExists(a.holder));
-              persistLocal();
-              populateSelects();
-              renderAll();
-            }
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'bonobhumi_custody_logs' }, async () => {
-            const { data } = await supabaseClient.from('bonobhumi_custody_logs').select('*').order('timestamp', { ascending: false }).limit(100);
-            if (data) {
-              state.logs = data.map(r => ({
-                id: r.id,
-                assetCode: r.asset_code,
-                assetName: r.asset_name,
-                fromHolder: r.from_holder,
-                toHolder: r.to_holder,
-                location: LOCKED_LOCATION,
-                note: r.note || '',
-                timestamp: r.timestamp
-              }));
-              persistLocal();
-              renderHistory();
-            }
-          })
-          .subscribe();
+        setupRealtimeOrPolling();
 
         if (manual) showToast('Supabase Live connected');
       } catch (err) {
+        console.error('Supabase connection error:', err);
+        const msgText = (err && err.message) ? err.message : '';
+        const isPermErr = msgText.includes('42501') || msgText.toLowerCase().includes('permission denied') || msgText.toLowerCase().includes('schema cache');
         state.isCloudConnected = false;
         updateSyncIndicator(false);
-        const isPermErr = err && (err.code === '42501' || (err.message && err.message.toLowerCase().includes('permission')));
-        const isMissingTable = err && (err.code === '42P01' || (err.message && err.message.toLowerCase().includes('does not exist')));
         if (healthBadge) {
-          healthBadge.textContent = isPermErr
-            ? 'Run GRANT SQL in Supabase SQL Editor'
-            : isMissingTable
-              ? 'Tables missing — run SQL script'
-              : 'Setup needed — run SQL script';
-          healthBadge.className = 'text-[11px] font-mono text-rose-500';
+          healthBadge.textContent = isPermErr ? 'SQL Setup Required' : 'Offline / Local Mode';
+          healthBadge.className = 'text-[11px] font-mono text-amber-400';
         }
         if (manual) {
           showToast(isPermErr ? 'Run the SQL script in Supabase SQL Editor first' : 'Run SQL setup script in Supabase first');
@@ -1240,80 +1197,165 @@ end $$;</pre>
       }
     }
 
+    let cloudPollTimer = null;
+
+    function stopCloudSyncListeners() {
+      if (realtimeChannel && supabaseClient) {
+        try {
+          supabaseClient.removeChannel(realtimeChannel);
+        } catch (e) {}
+        realtimeChannel = null;
+      }
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+    }
+
+    async function refreshCloudDataQuietly() {
+      if (!state.isCloudConnected || !supabaseClient) return;
+      try {
+        const [assetsRes, logsRes] = await Promise.all([
+          supabaseClient.from('bonobhumi_assets').select('*').order('code', { ascending: true }),
+          supabaseClient.from('bonobhumi_custody_logs').select('*').order('timestamp', { ascending: false }).limit(100)
+        ]);
+        if (assetsRes.error) throw assetsRes.error;
+
+        if (assetsRes.data) {
+          state.assets = assetsRes.data.map(r => ({
+            id: r.id,
+            code: r.code,
+            name: r.name,
+            category: r.category,
+            specs: r.specs || '',
+            holder: r.holder,
+            location: LOCKED_LOCATION,
+            condition: r.condition === 'Needs Service' ? 'Needs Service' : 'Good',
+            updatedAt: r.updated_at
+          }));
+          state.assets.forEach(a => ensureMemberExists(a.holder));
+        }
+
+        if (logsRes && !logsRes.error && logsRes.data) {
+          state.logs = logsRes.data.map(r => ({
+            id: r.id,
+            assetCode: r.asset_code,
+            assetName: r.asset_name,
+            fromHolder: r.from_holder,
+            toHolder: r.to_holder,
+            location: LOCKED_LOCATION,
+            note: r.note || '',
+            timestamp: r.timestamp
+          }));
+        }
+
+        persistLocal();
+        populateSelects();
+        renderAll();
+      } catch (e) {}
+    }
+
+    function setupRealtimeOrPolling() {
+      stopCloudSyncListeners();
+      if (!supabaseClient) return;
+
+      try {
+        realtimeChannel = supabaseClient
+          .channel('bonobhumi-custody-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'bonobhumi_assets' }, () => {
+            refreshCloudDataQuietly();
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'bonobhumi_custody_logs' }, () => {
+            refreshCloudDataQuietly();
+          })
+          .subscribe();
+      } catch (e) {
+        // Sandboxed iframes can block WebSockets; fallback polling keeps sync working
+      }
+
+      cloudPollTimer = setInterval(() => {
+        refreshCloudDataQuietly();
+      }, 12000);
+    }
+
     async function syncAssetUpsert(asset) {
       persistLocal();
       if (state.isCloudConnected && supabaseClient) {
-        const { error } = await supabaseClient.from('bonobhumi_assets').upsert({
-          id: asset.id,
-          code: asset.code,
-          name: asset.name,
-          category: asset.category,
-          specs: asset.specs || '',
-          holder: asset.holder,
-          location: LOCKED_LOCATION,
-          condition: asset.condition || 'Good',
-          updated_at: asset.updatedAt || new Date().toISOString()
-        }, { onConflict: 'id' });
-        if (error) showToast('Cloud write blocked — run SQL script in Supabase');
+        try {
+          await supabaseClient.from('bonobhumi_assets').upsert({
+            id: asset.id,
+            code: asset.code,
+            name: asset.name,
+            category: asset.category,
+            specs: asset.specs || '',
+            holder: asset.holder,
+            location: LOCKED_LOCATION,
+            condition: asset.condition || 'Good',
+            updated_at: asset.updatedAt || new Date().toISOString()
+          }, { onConflict: 'id' });
+        } catch (e) {}
       }
     }
 
     async function syncAssetDelete(id) {
       persistLocal();
       if (state.isCloudConnected && supabaseClient) {
-        const { error } = await supabaseClient.from('bonobhumi_assets').delete().eq('id', id);
-        if (error) showToast('Cloud delete blocked — run SQL script in Supabase');
+        try {
+          await supabaseClient.from('bonobhumi_assets').delete().eq('id', id);
+        } catch (e) {}
       }
     }
 
     async function syncLogInsert(log) {
       persistLocal();
       if (state.isCloudConnected && supabaseClient) {
-        await supabaseClient.from('bonobhumi_custody_logs').upsert({
-          id: log.id,
-          asset_code: log.assetCode,
-          asset_name: log.assetName,
-          from_holder: log.fromHolder,
-          to_holder: log.toHolder,
-          location: LOCKED_LOCATION,
-          note: log.note || '',
-          timestamp: log.timestamp || new Date().toISOString()
-        }, { onConflict: 'id' });
+        try {
+          await supabaseClient.from('bonobhumi_custody_logs').insert({
+            id: log.id,
+            asset_code: log.assetCode,
+            asset_name: log.assetName,
+            from_holder: log.fromHolder,
+            to_holder: log.toHolder,
+            location: LOCKED_LOCATION,
+            note: log.note || '',
+            timestamp: log.timestamp || new Date().toISOString()
+          });
+        } catch (e) {}
       }
     }
 
     async function pushLocalToSupabase(silent = false) {
       if (!supabaseClient) return;
-      const rows = state.assets.map(a => ({
-        id: a.id,
-        code: a.code,
-        name: a.name,
-        category: a.category,
-        specs: a.specs || '',
-        holder: a.holder,
-        location: LOCKED_LOCATION,
-        condition: a.condition || 'Good',
-        updated_at: a.updatedAt || new Date().toISOString()
-      }));
-      const { error } = await supabaseClient.from('bonobhumi_assets').upsert(rows, { onConflict: 'id' });
-      if (error) {
-        if (!silent) showToast('Run SQL setup script in Supabase first');
-        return;
-      }
-      if (state.logs.length > 0) {
-        const logRows = state.logs.map(l => ({
-          id: l.id,
-          asset_code: l.assetCode,
-          asset_name: l.assetName,
-          from_holder: l.fromHolder,
-          to_holder: l.toHolder,
+      try {
+        const rows = state.assets.map(a => ({
+          id: a.id,
+          code: a.code,
+          name: a.name,
+          category: a.category,
+          specs: a.specs || '',
+          holder: a.holder,
           location: LOCKED_LOCATION,
-          note: l.note || '',
-          timestamp: l.timestamp
+          condition: a.condition || 'Good',
+          updated_at: a.updatedAt || new Date().toISOString()
         }));
-        await supabaseClient.from('bonobhumi_custody_logs').upsert(logRows, { onConflict: 'id' });
+        const { error } = await supabaseClient.from('bonobhumi_assets').upsert(rows, { onConflict: 'id' });
+        if (!error && state.logs.length > 0) {
+          const logRows = state.logs.map(l => ({
+            id: l.id,
+            asset_code: l.assetCode,
+            asset_name: l.assetName,
+            from_holder: l.fromHolder,
+            to_holder: l.toHolder,
+            location: LOCKED_LOCATION,
+            note: l.note || '',
+            timestamp: l.timestamp
+          }));
+          await supabaseClient.from('bonobhumi_custody_logs').upsert(logRows, { onConflict: 'id' });
+        }
+        if (!silent) showToast(error ? 'Run SQL script first' : 'Synced Local → Cloud');
+      } catch (e) {
+        if (!silent) showToast('Could not push to Supabase');
       }
-      if (!silent) showToast('Local data synced to Supabase');
     }
 
     function updateSyncIndicator(live) {
@@ -1321,17 +1363,26 @@ end $$;</pre>
       const label = document.getElementById('syncLabel');
       const discBtn = document.getElementById('disconnectSbBtn');
       const pushBtn = document.getElementById('pushLocalSbBtn');
+      const badge = document.getElementById('sbHealthBadge');
 
       if (live) {
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-forest-400';
-        label.textContent = 'Supabase Live';
-        discBtn.classList.remove('hidden');
-        pushBtn.classList.remove('hidden');
+        if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-forest-400';
+        if (label) label.textContent = 'Supabase Live';
+        if (discBtn) discBtn.classList.remove('hidden');
+        if (pushBtn) pushBtn.classList.remove('hidden');
+        if (badge) {
+          badge.textContent = 'Connected';
+          badge.className = 'text-[11px] font-mono text-forest-400';
+        }
       } else {
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
-        label.textContent = 'Local Mode';
-        discBtn.classList.add('hidden');
-        pushBtn.classList.add('hidden');
+        if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+        if (label) label.textContent = 'Local Mode';
+        if (discBtn) discBtn.classList.add('hidden');
+        if (pushBtn) pushBtn.classList.add('hidden');
+        if (badge && badge.textContent === 'Connected') {
+          badge.textContent = 'Not connected';
+          badge.className = 'text-[11px] font-mono text-[var(--text-tertiary)]';
+        }
       }
     }
 
@@ -1346,17 +1397,22 @@ end $$;</pre>
     // 3. RENDERING (TACTILE BENTO UI)
     // ==========================================
     function renderAll() {
-      document.getElementById('heroTotalCount').textContent = `${state.assets.length} ${state.assets.length === 1 ? 'item' : 'items'}`;
+      const totalEl = document.getElementById('heroTotalCount');
+      if (totalEl) {
+        totalEl.textContent = `${state.assets.length} ${state.assets.length === 1 ? 'item' : 'items'}`;
+      }
       renderRosterBar();
       renderContextualBar();
       renderCategoryTabs();
       renderBentoGrid();
       renderHistory();
-      lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
     function renderRosterBar() {
       const container = document.getElementById('rosterPillBar');
+      if (!container) return;
+
       const counts = {};
       state.assets.forEach(a => {
         counts[a.holder] = (counts[a.holder] || 0) + 1;
@@ -1401,14 +1457,23 @@ end $$;</pre>
 
     function renderContextualBar() {
       const bar = document.getElementById('contextualMemberBar');
+      if (!bar) return;
+
       const isAll = state.selectedMember === 'All';
       const memberObj = state.members.find(m => m.id === state.selectedMember);
       const assignedItems = isAll
         ? state.assets
         : state.assets.filter(a => a.holder === state.selectedMember);
 
-      const displayName = isAll ? 'Full Office Inventory' : (memberObj ? memberObj.name : state.selectedMember);
+      const displayName = isAll ? 'Full Studio Inventory' : (memberObj ? memberObj.name : state.selectedMember);
       const displayRole = isAll ? 'All Custodians · Muksudpur College Morr' : (memberObj ? memberObj.role : 'Custodian');
+
+      const editBtnHtml = !isAll && memberObj
+        ? `<button onclick="openEditMemberModal('${memberObj.id.replace(/'/g, "\\'")}')" class="spring-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
+             <i data-lucide="user-cog" class="w-3.5 h-3.5"></i>
+             <span>Edit Profile</span>
+           </button>`
+        : '';
 
       bar.innerHTML = `
         <div class="flex items-center gap-2.5 text-[13px] min-w-0 flex-wrap">
@@ -1420,14 +1485,9 @@ end $$;</pre>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          ${!isAll ? `
-            <button onclick="openEditMemberModal('${state.selectedMember.replace(/'/g, "\\'")}')" class="spring-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
-              <i data-lucide="user-pen" class="w-3.5 h-3.5"></i>
-              <span>Edit Profile</span>
-            </button>
-          ` : ''}
-          <button onclick="exportCustodyExcel()" class="spring-press inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
-            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-forest-500"></i>
+          ${editBtnHtml}
+          <button onclick="exportCustodyExcel()" class="spring-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-primary)] hover:text-white" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" onmouseover="this.style.backgroundColor='var(--accent-green)'" onmouseout="this.style.backgroundColor='var(--bg-pill)'">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
             <span>Export Excel</span>
           </button>
         </div>
@@ -1436,6 +1496,8 @@ end $$;</pre>
 
     function renderCategoryTabs() {
       const container = document.getElementById('categoryTabBar');
+      if (!container) return;
+
       container.innerHTML = CATEGORIES.map(cat => {
         const active = state.selectedCategory === cat;
         return `
@@ -1451,14 +1513,15 @@ end $$;</pre>
     }
 
     function getFilteredAssets() {
-      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      const input = document.getElementById('searchInput');
+      const query = input ? input.value.toLowerCase().trim() : '';
       return state.assets.filter(item => {
         const matchMember = state.selectedMember === 'All' || item.holder === state.selectedMember;
         const matchCategory = state.selectedCategory === 'All' || item.category === state.selectedCategory;
         const matchQuery = !query ||
           item.name.toLowerCase().includes(query) ||
           item.code.toLowerCase().includes(query) ||
-          item.specs.toLowerCase().includes(query) ||
+          (item.specs || '').toLowerCase().includes(query) ||
           item.holder.toLowerCase().includes(query) ||
           item.category.toLowerCase().includes(query);
         return matchMember && matchCategory && matchQuery;
@@ -1467,8 +1530,9 @@ end $$;</pre>
 
     function renderBentoGrid() {
       const grid = document.getElementById('bentoGrid');
-      const items = getFilteredAssets();
+      if (!grid) return;
 
+      const items = getFilteredAssets();
       if (items.length === 0) {
         grid.innerHTML = `
           <div class="col-span-full rounded-3xl py-16 px-6 text-center space-y-2" style="background-color: var(--bg-card); border: 1px solid var(--border-hairline);">
@@ -1486,9 +1550,8 @@ end $$;</pre>
             onclick="openInspectModal('${item.id}')"
             onmousemove="handleCardMouseMove(event, this)"
             class="bento-card animate-bento rounded-3xl p-6 flex flex-col justify-between gap-5"
-            style="animation-delay: ${Math.min(index * 28, 280)}ms;"
+            style="animation-delay: ${Math.min(index * 25, 250)}ms;"
           >
-            <!-- Top Row: Code + Category on Left | Condition Dot + Custodian Pill on Right -->
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="text-[11px] font-mono font-medium text-[var(--text-tertiary)] tracking-wide">${item.code}</span>
@@ -1502,7 +1565,6 @@ end $$;</pre>
               </div>
             </div>
 
-            <!-- Middle: Large Crisp Title & Concise Specs -->
             <div class="space-y-1.5">
               <h3 class="text-[19px] font-semibold tracking-[-0.02em] leading-snug">
                 ${item.name}
@@ -1527,10 +1589,12 @@ end $$;</pre>
     function renderHistory() {
       const container = document.getElementById('historyList');
       const dot = document.getElementById('historyDot');
-      if (state.logs.length > 0) dot.classList.remove('hidden');
+      if (!container) return;
+
+      if (dot && state.logs.length > 0) dot.classList.remove('hidden');
 
       if (state.logs.length === 0) {
-        container.innerHTML = `<p class="text-[12px] text-[var(--text-tertiary)] text-center py-14">No assignment changes logged yet.</p>`;
+        container.innerHTML = `<p class="text-[12px] text-[var(--text-tertiary)] text-center py-14">No custody handovers logged yet.</p>`;
         return;
       }
 
@@ -1555,10 +1619,10 @@ end $$;</pre>
     }
 
     // ==========================================
-    // 4. EXCEL SHEET EXPORT (.xls)
+    // 4. EXPORT EXCEL (.XLS)
     // ==========================================
-    function escapeXml(str) {
-      return String(str ?? '')
+    function escapeXml(val) {
+      return String(val ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -1572,70 +1636,69 @@ end $$;</pre>
         ? state.assets
         : state.assets.filter(a => a.holder === state.selectedMember);
 
-      const custodianName = isAll ? 'Full Office Inventory' : (memberObj ? memberObj.name : state.selectedMember);
-      const custodianRole = isAll ? 'All Custodians & Office Pool' : (memberObj ? memberObj.role : 'Creative Team');
-      const now = new Date();
-      const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-      const fileSlug = custodianName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const scopeLabel = isAll ? 'Full Studio Inventory' : (memberObj ? memberObj.name : state.selectedMember);
+      const roleLabel = isAll ? 'All Custodians' : (memberObj ? memberObj.role : 'Custodian');
+      const dateStamp = new Date().toISOString().slice(0, 10);
 
       const rowsHtml = items.map((item, idx) => `
         <tr>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px; text-align:center;">${idx + 1}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px; font-weight:bold;">${escapeXml(item.code)}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px;">${escapeXml(item.name)}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px;">${escapeXml(item.category)}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px;">${escapeXml(item.specs || '—')}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px; font-weight:bold;">${escapeXml(item.holder)}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px;">${escapeXml(LOCKED_LOCATION)}</td>
-          <td style="border:1px solid #D1D5DB; padding:6px 10px;">${escapeXml(item.condition || 'Good')}</td>
+          <td>${idx + 1}</td>
+          <td>${escapeXml(item.code)}</td>
+          <td>${escapeXml(item.name)}</td>
+          <td>${escapeXml(item.category)}</td>
+          <td>${escapeXml(item.specs || '')}</td>
+          <td>${escapeXml(item.holder)}</td>
+          <td>${escapeXml(item.condition || 'Good')}</td>
+          <td>${escapeXml(LOCKED_LOCATION)}</td>
         </tr>
       `).join('');
 
-      const workbookHtml = `
+      const xlsContent = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="UTF-8" /></head>
+        <head>
+          <meta charset="UTF-8" />
+          <style>
+            table { border-collapse: collapse; font-family: Inter, Arial, sans-serif; font-size: 12px; }
+            th { background-color: #10664D; color: #FFFFFF; font-weight: 600; border: 1px solid #D1D5DB; padding: 8px 10px; text-align: left; }
+            td { border: 1px solid #D1D5DB; padding: 7px 10px; }
+            .title { font-size: 16px; font-weight: 700; color: #111827; }
+            .meta { font-size: 12px; color: #4B5563; }
+          </style>
+        </head>
         <body>
-          <table style="border-collapse:collapse; font-family:Calibri, Arial, sans-serif; font-size:11pt;">
-            <tr>
-              <td colspan="8" style="font-size:15pt; font-weight:bold; background:#16442D; color:#FFFFFF; padding:10px 12px;">
-                BONOBHUMI CREATIVE — EQUIPMENT CUSTODY SHEET
-              </td>
-            </tr>
-            <tr>
-              <td colspan="4" style="padding:6px 10px; background:#F3F4F6; border:1px solid #D1D5DB;">
-                <strong>Custodian:</strong> ${escapeXml(custodianName)} (${escapeXml(custodianRole)})
-              </td>
-              <td colspan="4" style="padding:6px 10px; background:#F3F4F6; border:1px solid #D1D5DB;">
-                <strong>Location:</strong> ${escapeXml(LOCKED_LOCATION)} &nbsp;|&nbsp; <strong>Date:</strong> ${escapeXml(dateStr)}
-              </td>
-            </tr>
-            <tr><td colspan="8" style="height:8px;"></td></tr>
-            <tr>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">#</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Code</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Asset Name</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Category</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Specifications</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Assigned To</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Office Location</th>
-              <th style="background:#10664D; color:#FFFFFF; border:1px solid #0D261A; padding:8px 10px;">Condition</th>
-            </tr>
-            ${rowsHtml || `<tr><td colspan="8" style="border:1px solid #D1D5DB; padding:12px; text-align:center;">No assets assigned.</td></tr>`}
+          <div class="title">Bonobhumi Creative — Custody Sheet (${escapeXml(scopeLabel)})</div>
+          <div class="meta">Location: ${escapeXml(LOCKED_LOCATION)} | Role / Scope: ${escapeXml(roleLabel)} | Exported: ${escapeXml(dateStamp)} | Total Items: ${items.length}</div>
+          <br/>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Code</th>
+                <th>Item Name</th>
+                <th>Category</th>
+                <th>Specifications</th>
+                <th>Custodian</th>
+                <th>Condition</th>
+                <th>Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml || `<tr><td colspan="8">No equipment assigned.</td></tr>`}
+            </tbody>
           </table>
         </body>
         </html>
       `;
 
-      const blob = new Blob([workbookHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const blob = new Blob([xlsContent], { type: 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `bonobhumi-custody-${fileSlug}-${now.toISOString().slice(0, 10)}.xls`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const a = document.createElement('a');
+      const slug = scopeLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'studio';
+      a.href = url;
+      a.download = `bonobhumi-custody-${slug}-${dateStamp}.xls`;
+      a.click();
       URL.revokeObjectURL(url);
-      showToast(`Exported ${custodianName} Excel sheet`);
+      showToast(`Exported ${scopeLabel} Excel`);
     }
 
     // ==========================================
@@ -1646,7 +1709,7 @@ end $$;</pre>
       renderRosterBar();
       renderContextualBar();
       renderBentoGrid();
-      lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
     function selectCategory(cat) {
@@ -1751,11 +1814,9 @@ end $$;</pre>
     // 6. ADD / EDIT ASSET & TEAM MEMBER FORMS
     // ==========================================
     function populateSelects() {
-      const holderSelect = document.getElementById('formHolder');
-      if (!holderSelect) return;
-      holderSelect.innerHTML = state.members
-        .map(m => `<option value="${escapeXml(m.id)}">${escapeXml(m.name)}</option>`)
-        .join('');
+      const select = document.getElementById('formHolder');
+      if (!select) return;
+      select.innerHTML = state.members.map(m => `<option value="${escapeXml(m.id)}">${escapeXml(m.name)}</option>`).join('');
     }
 
     function openAddAssetModal() {
@@ -1764,7 +1825,6 @@ end $$;</pre>
       document.getElementById('formCode').value = '';
       document.getElementById('formName').value = '';
       document.getElementById('formCategory').value = 'Camera';
-      populateSelects();
       document.getElementById('formHolder').value = state.selectedMember !== 'All' ? state.selectedMember : 'Rohaan';
       document.getElementById('formSpecs').value = '';
       document.getElementById('formCondition').value = 'Good';
@@ -1779,7 +1839,6 @@ end $$;</pre>
       document.getElementById('formCode').value = asset.code;
       document.getElementById('formName').value = asset.name;
       document.getElementById('formCategory').value = asset.category;
-      populateSelects();
       document.getElementById('formHolder').value = asset.holder;
       document.getElementById('formSpecs').value = asset.specs || '';
       document.getElementById('formCondition').value = asset.condition || 'Good';
@@ -1797,20 +1856,13 @@ end $$;</pre>
       const condition = document.getElementById('formCondition').value;
       const nowIso = new Date().toISOString();
 
-      if (!code || !name) return;
-
       if (editId) {
         const idx = state.assets.findIndex(a => a.id === editId);
         if (idx !== -1) {
           const oldHolder = state.assets[idx].holder;
           const updated = {
             ...state.assets[idx],
-            code,
-            name,
-            category,
-            holder,
-            specs,
-            condition,
+            code, name, category, holder, specs, condition,
             location: LOCKED_LOCATION,
             updatedAt: nowIso
           };
@@ -1840,12 +1892,7 @@ end $$;</pre>
       } else {
         const created = {
           id: 'ast-' + Date.now(),
-          code,
-          name,
-          category,
-          holder,
-          specs,
-          condition,
+          code, name, category, holder, specs, condition,
           location: LOCKED_LOCATION,
           updatedAt: nowIso
         };
@@ -1874,8 +1921,8 @@ end $$;</pre>
       document.getElementById('editMemberId').value = '';
       document.getElementById('newMemberName').value = '';
       document.getElementById('newMemberRole').value = '';
-      document.getElementById('saveMemberSubmitBtn').textContent = 'Add';
       document.getElementById('deleteMemberBtn').classList.add('hidden');
+      document.getElementById('saveMemberSubmitBtn').textContent = 'Add';
       openModal('addMemberModal');
     }
 
@@ -1886,14 +1933,13 @@ end $$;</pre>
       document.getElementById('editMemberId').value = member.id;
       document.getElementById('newMemberName').value = member.name;
       document.getElementById('newMemberRole').value = member.role || '';
-      document.getElementById('saveMemberSubmitBtn').textContent = 'Save';
-
       const delBtn = document.getElementById('deleteMemberBtn');
       if (member.id === 'Office Pool') {
         delBtn.classList.add('hidden');
       } else {
         delBtn.classList.remove('hidden');
       }
+      document.getElementById('saveMemberSubmitBtn').textContent = 'Save';
       openModal('addMemberModal');
     }
 
@@ -1906,86 +1952,86 @@ end $$;</pre>
 
       if (editId) {
         const idx = state.members.findIndex(m => m.id === editId);
-        if (idx === -1) return;
+        if (idx !== -1) {
+          const oldName = state.members[idx].name;
+          state.members[idx] = { ...state.members[idx], name, role };
 
-        if (state.members.some(m => m.id !== editId && m.id.toLowerCase() === name.toLowerCase())) {
-          showToast('Another member already has this name');
-          return;
-        }
-
-        const oldId = state.members[idx].id;
-        state.members[idx] = { id: name, name, role };
-
-        if (state.selectedMember === oldId) {
-          state.selectedMember = name;
-        }
-
-        const affectedAssets = [];
-        if (oldId !== name) {
           const nowIso = new Date().toISOString();
-          state.assets = state.assets.map(a => {
-            if (a.holder === oldId) {
-              const updated = { ...a, holder: name, updatedAt: nowIso };
-              affectedAssets.push(updated);
-              return updated;
+          const updatedAssets = [];
+          if (oldName !== name) {
+            state.assets.forEach(a => {
+              if (a.holder === oldName) {
+                a.holder = name;
+                a.updatedAt = nowIso;
+                updatedAssets.push(a);
+              }
+            });
+            if (state.selectedMember === oldName) {
+              state.selectedMember = editId;
             }
-            return a;
-          });
-        }
+          }
 
-        persistLocal();
-        populateSelects();
-        renderAll();
-        closeModal('addMemberModal');
-        showToast(`Updated ${name}'s profile`);
+          persistLocal();
+          populateSelects();
+          renderAll();
+          closeModal('addMemberModal');
+          showToast(`Updated ${name}`);
 
-        for (const asset of affectedAssets) {
-          await syncAssetUpsert(asset);
+          for (const ua of updatedAssets) {
+            await syncAssetUpsert(ua);
+          }
         }
-      } else {
-        if (state.members.some(m => m.id.toLowerCase() === name.toLowerCase())) {
-          showToast('Member already in roster');
-          return;
-        }
-
-        state.members.push({ id: name, name, role });
-        persistLocal();
-        populateSelects();
-        renderAll();
-        closeModal('addMemberModal');
-        showToast(`Added ${name} to roster`);
+        return;
       }
+
+      if (state.members.some(m => m.name.toLowerCase() === name.toLowerCase())) {
+        showToast('Member already in roster');
+        return;
+      }
+
+      state.members.push({ id: name, name, role });
+      persistLocal();
+      populateSelects();
+      renderAll();
+      document.getElementById('newMemberName').value = '';
+      document.getElementById('newMemberRole').value = '';
+      closeModal('addMemberModal');
+      showToast(`Added ${name} to roster`);
     }
 
     async function deleteCurrentMember() {
-      const targetId = document.getElementById('editMemberId').value;
-      if (!targetId || targetId === 'Office Pool') return;
+      const editId = document.getElementById('editMemberId').value;
+      if (!editId || editId === 'Office Pool') return;
 
-      const fallbackPool = state.members.some(m => m.id === 'Office Pool') ? 'Office Pool' : 'Unassigned';
+      const member = state.members.find(m => m.id === editId);
+      const memberName = member ? member.name : editId;
+      const fallbackHolder = state.members.some(m => m.name === 'Office Pool') ? 'Office Pool' : (state.members[0]?.name || 'Office Pool');
       const nowIso = new Date().toISOString();
-      const reassignedAssets = [];
+      const movedAssets = [];
+      const newLogs = [];
 
-      state.assets = state.assets.map(a => {
-        if (a.holder === targetId) {
-          const updated = { ...a, holder: fallbackPool, updatedAt: nowIso };
-          reassignedAssets.push(updated);
-          state.logs.unshift({
-            id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            assetCode: updated.code,
-            assetName: updated.name,
-            fromHolder: targetId,
-            toHolder: fallbackPool,
+      state.assets.forEach(a => {
+        if (a.holder === memberName) {
+          a.holder = fallbackHolder;
+          a.updatedAt = nowIso;
+          movedAssets.push(a);
+          const logEntry = {
+            id: 'log-' + Date.now() + '-' + a.id,
+            assetCode: a.code,
+            assetName: a.name,
+            fromHolder: memberName,
+            toHolder: fallbackHolder,
             location: LOCKED_LOCATION,
-            note: 'Returned automatically after profile removal',
+            note: `Returned to ${fallbackHolder} after removing ${memberName}`,
             timestamp: nowIso
-          });
-          return updated;
+          };
+          state.logs.unshift(logEntry);
+          newLogs.push(logEntry);
         }
-        return a;
       });
 
-      state.members = state.members.filter(m => m.id !== targetId);
-      if (state.selectedMember === targetId) {
+      state.members = state.members.filter(m => m.id !== editId);
+      if (state.selectedMember === editId) {
         state.selectedMember = 'All';
       }
 
@@ -1993,14 +2039,13 @@ end $$;</pre>
       populateSelects();
       renderAll();
       closeModal('addMemberModal');
-      showToast(
-        reassignedAssets.length > 0
-          ? `Removed ${targetId} (${reassignedAssets.length} item${reassignedAssets.length > 1 ? 's' : ''} moved to ${fallbackPool})`
-          : `Removed ${targetId}`
-      );
+      showToast(`Removed ${memberName}`);
 
-      for (const asset of reassignedAssets) {
-        await syncAssetUpsert(asset);
+      for (const ma of movedAssets) {
+        await syncAssetUpsert(ma);
+      }
+      for (const nl of newLogs) {
+        await syncLogInsert(nl);
       }
     }
 
@@ -2032,7 +2077,7 @@ end $$;</pre>
     }
 
     function disconnectSupabase() {
-      if (realtimeChannel && supabaseClient) supabaseClient.removeChannel(realtimeChannel);
+      stopCloudSyncListeners();
       localStorage.removeItem(STORAGE_KEYS.SB_CONFIG);
       state.supabaseConfig = null;
       state.isCloudConnected = false;
@@ -2062,9 +2107,15 @@ end $$;</pre>
         try {
           const parsed = JSON.parse(ev.target.result);
           if (Array.isArray(parsed.assets)) {
-            state.assets = parsed.assets.map(a => ({ ...a, location: LOCKED_LOCATION, condition: a.condition === 'Needs Service' ? 'Needs Service' : 'Good' }));
+            state.assets = parsed.assets.map(a => ({
+              ...a,
+              location: LOCKED_LOCATION,
+              condition: a.condition === 'Needs Service' ? 'Needs Service' : 'Good'
+            }));
             state.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
-            if (Array.isArray(parsed.members)) state.members = parsed.members;
+            if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+              state.members = parsed.members;
+            }
             persistLocal();
             populateSelects();
             renderAll();
@@ -2077,6 +2128,7 @@ end $$;</pre>
         }
       };
       reader.readAsText(file);
+      e.target.value = '';
     }
 
     async function resetDefaultData() {
@@ -2095,13 +2147,15 @@ end $$;</pre>
 
     function openModal(id) {
       const el = document.getElementById(id);
+      if (!el) return;
       el.classList.remove('hidden');
       el.classList.add('flex');
-      lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
     function closeModal(id) {
       const el = document.getElementById(id);
+      if (!el) return;
       el.classList.add('hidden');
       el.classList.remove('flex');
     }
@@ -2109,6 +2163,7 @@ end $$;</pre>
     function toggleDrawer(open) {
       const drawer = document.getElementById('historyDrawer');
       const backdrop = document.getElementById('drawerBackdrop');
+      if (!drawer || !backdrop) return;
       if (open) {
         backdrop.classList.remove('hidden');
         drawer.classList.remove('translate-x-full');
@@ -2121,7 +2176,9 @@ end $$;</pre>
     let toastTimer;
     function showToast(msg) {
       const toast = document.getElementById('toast');
-      document.getElementById('toastText').textContent = msg;
+      const textEl = document.getElementById('toastText');
+      if (!toast || !textEl) return;
+      textEl.textContent = msg;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
       clearTimeout(toastTimer);
@@ -2131,19 +2188,18 @@ end $$;</pre>
       }, 2500);
     }
 
-    // ==========================================
-    // 8. FLUID ANIMATED CUSTOM CURSOR
-    // ==========================================
     function initCustomCursor() {
       const ring = document.getElementById('custom-cursor-ring');
       const dot = document.getElementById('custom-cursor-dot');
       if (!ring || !dot || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-      let mouseX = -100, mouseY = -100;
-      let ringX = -100, ringY = -100;
+      let mouseX = -100;
+      let mouseY = -100;
+      let ringX = -100;
+      let ringY = -100;
       let visible = false;
 
-      window.addEventListener('mousemove', (e) => {
+      document.addEventListener('mousemove', (e) => {
         mouseX = e.clientX;
         mouseY = e.clientY;
         dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0)`;
@@ -2156,29 +2212,25 @@ end $$;</pre>
           visible = true;
         }
 
-        const interactive = e.target.closest('button, a, input, select, label, .bento-card');
-        if (interactive) {
-          ring.classList.add('is-hovering');
-        } else {
-          ring.classList.remove('is-hovering');
-        }
+        const hoverTarget = e.target.closest('button, a, input, select, .bento-card, [onclick], label[for]');
+        ring.classList.toggle('is-hovering', Boolean(hoverTarget));
       }, { passive: true });
 
-      window.addEventListener('mousedown', () => ring.classList.add('is-pressed'));
-      window.addEventListener('mouseup', () => ring.classList.remove('is-pressed'));
+      document.addEventListener('mousedown', () => ring.classList.add('is-pressed'));
+      document.addEventListener('mouseup', () => ring.classList.remove('is-pressed'));
       document.addEventListener('mouseleave', () => {
+        visible = false;
         ring.style.opacity = '0';
         dot.style.opacity = '0';
-        visible = false;
       });
 
-      function animateCursor() {
+      function tick() {
         ringX += (mouseX - ringX) * 0.18;
         ringY += (mouseY - ringY) * 0.18;
         ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0)`;
-        requestAnimationFrame(animateCursor);
+        requestAnimationFrame(tick);
       }
-      requestAnimationFrame(animateCursor);
+      requestAnimationFrame(tick);
     }
 
     window.addEventListener('DOMContentLoaded', () => {
