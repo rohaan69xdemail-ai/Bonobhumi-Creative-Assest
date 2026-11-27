@@ -330,55 +330,46 @@
   <!-- ========================================================= -->
   <div id="app-shell" class="min-h-screen flex flex-col">
 
-    <!-- 1. Ultra-Thin Frosted Glass Top Navbar -->
+    <!-- 1. Frosted Glass Top Navbar -->
     <header class="sticky top-0 z-30 frosted-nav">
-      <div class="max-w-5xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
-        
-        <!-- Brand Logo Container + Title & Locked Location -->
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden p-1.5" style="background-color: var(--logo-frame-bg); border: 1px solid var(--border-hairline);">
-            <img
-              id="navLogoImg"
-              src="https://cdn2.bizmation.xyz/bonobhumi/2026/03/880532378021773830725.webp"
-              alt="Bonobhumi Creative"
-              onerror="this.style.display='none'; document.getElementById('navLogoFallback').classList.remove('hidden');"
-              class="w-full h-full object-contain"
-            />
-            <!-- Geometric 'BC' SVG Fallback -->
-            <svg id="navLogoFallback" class="hidden w-5 h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="2" y="2" width="20" height="20" rx="5" fill="#10664D" />
-              <text x="12" y="15.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-weight="700" font-size="9.5" letter-spacing="-0.4">BC</text>
-            </svg>
-          </div>
+      <div class="max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
 
-          <div class="min-w-0">
-            <div class="text-[14px] sm:text-[15px] font-semibold tracking-[-0.02em] leading-tight truncate">
-              Bonobhumi Creative
+        <!-- Brand Logo + Quiet Locked Location Badge -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden" style="background-color: var(--logo-frame-bg); border: 1px solid var(--border-hairline);">
+              <img
+                src="https://cdn2.bizmation.xyz/bonobhumi/2026/03/880532378021773830725.webp"
+                alt="Bonobhumi Creative"
+                class="h-7 w-7 object-contain"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
+              />
+              <span class="hidden items-center justify-center text-[11px] font-bold tracking-tight text-forest-400">BC</span>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] leading-tight mt-0.5 truncate">
-              <span class="w-1.5 h-1.5 rounded-full bg-forest-500 shrink-0"></span>
-              <span class="truncate">Asset Custody · Muksudpur College Morr</span>
+            <div class="min-w-0">
+              <div class="text-[14px] sm:text-[15px] font-semibold tracking-[-0.02em] truncate leading-tight">Bonobhumi Creative</div>
+              <div class="text-[11px] text-[var(--text-tertiary)] truncate leading-tight">Asset Custody · Muksudpur College Morr</div>
             </div>
           </div>
         </div>
 
         <!-- Minimal Right Controls: Sync Pill, History, Theme Toggle -->
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          
+
           <!-- Supabase Sync Status Pill -->
-          <button onclick="openModal('supabaseModal')" class="spring-press flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" title="Supabase Live Sync">
+          <button onclick="openModal('supabaseModal')" class="spring-press flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" title="Cloud Sync Settings">
             <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
             <span id="syncLabel">Local Mode</span>
           </button>
 
-          <!-- Custody History Drawer Button -->
+          <!-- Assignment History Drawer Button -->
           <button onclick="toggleDrawer(true)" class="spring-press relative p-2 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" title="Assignment History">
             <i data-lucide="history" class="w-4 h-4"></i>
-            <span id="historyDot" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-forest-500"></span>
+            <span id="historyDot" class="hidden absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-forest-400"></span>
           </button>
 
           <!-- Night / Day Theme Toggle -->
-          <button onclick="toggleTheme()" class="spring-press flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" title="Switch Night / Daylight Mode">
+          <button onclick="toggleTheme()" class="spring-press flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" title="Toggle Night / Day Mode">
             <i id="themeIcon" data-lucide="moon" class="w-3.5 h-3.5"></i>
             <span id="themeText" class="hidden sm:inline">Night</span>
           </button>
@@ -388,49 +379,51 @@
     </header>
 
     <!-- Main Content Container -->
-    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-8 pt-9 pb-20 space-y-7">
+    <main class="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-8 pt-10 pb-20 space-y-8">
 
       <!-- 2. Spacious Hero Header -->
       <section class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div class="space-y-1">
+        <div class="space-y-1.5">
           <p class="text-[11px] font-medium tracking-wider uppercase text-[var(--text-tertiary)]">
-            Studio Equipment & Workstations · Muksudpur College Morr
+            Studio Equipment &amp; Workstations · Muksudpur College Morr
           </p>
           <div class="flex items-baseline gap-3">
-            <h1 class="text-[28px] sm:text-[34px] font-semibold tracking-[-0.025em] leading-none">
+            <h1 class="text-[30px] sm:text-[36px] font-semibold tracking-[-0.025em] leading-none">
               Team Custody
             </h1>
-            <span id="heroTotalCount" class="text-[13px] font-mono text-[var(--text-tertiary)] tabular-nums">
+            <span id="heroTotalCount" class="text-[14px] font-mono text-[var(--text-tertiary)] tabular-nums">
               13 items
             </span>
           </div>
         </div>
 
-        <button onclick="openAddAssetModal()" class="spring-press self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[13px] font-medium text-white shadow-xs" style="background-color: var(--accent-green);">
+        <button onclick="openAddAssetModal()" class="spring-press self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[13px] font-medium text-white" style="background-color: var(--accent-green);">
           <i data-lucide="plus" class="w-4 h-4"></i>
           <span>Add Asset</span>
         </button>
       </section>
 
       <!-- 3. Tactile Team Roster Segmented Bar -->
-      <section class="space-y-3.5">
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" id="rosterPillBar">
-          <!-- Populated dynamically: All, Rohaan, Himu, Atanu, Riyad, Ayon, Jawad, Office Pool, + Member -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1" id="rosterPillBar">
+          <!-- Populated dynamically: All, Rohaan, Himu, Atanu, Riyad, Ayon, Jawad, Office Pool + Add Member -->
         </div>
 
-        <!-- Contextual Member Bar with Export Excel Button -->
-        <div id="contextualMemberBar" class="rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3" style="background-color: var(--bg-card); border: 1px solid var(--border-hairline);">
+        <!-- Contextual Member Action Bar -->
+        <div id="contextualMemberBar" class="rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 transition-all" style="background-color: var(--bg-card); border: 1px solid var(--border-hairline);">
           <!-- Populated dynamically -->
         </div>
       </section>
 
-      <!-- 4. Quiet Search & Category Filter Tabs -->
-      <section class="flex flex-col md:flex-row md:items-center justify-between gap-3.5 pt-0.5">
+      <!-- 4. Quiet Search & Category Text Tabs -->
+      <section class="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
+        <!-- Category Text Tabs -->
         <div id="categoryTabBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
           <!-- Populated dynamically -->
         </div>
 
-        <div class="relative w-full md:w-60 shrink-0">
+        <!-- Minimal Search Input -->
+        <div class="relative w-full md:w-64 shrink-0">
           <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
           <input
             type="text"
@@ -444,36 +437,36 @@
       </section>
 
       <!-- 5. 2-Column Tactile Bento Cards Grid -->
-      <section id="bentoGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <section id="bentoGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         <!-- Populated dynamically -->
       </section>
 
     </main>
 
     <!-- Whisper-Quiet Footer -->
-    <footer class="max-w-5xl w-full mx-auto px-4 sm:px-8 py-7 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-tertiary)] border-t" style="border-color: var(--border-hairline);">
-      <span>Bonobhumi Creative · Muksudpur College Morr</span>
-      <span>Tap any equipment card to reassign or edit</span>
+    <footer class="max-w-5xl w-full mx-auto px-5 sm:px-8 py-8 flex items-center justify-between text-[11px] text-[var(--text-tertiary)] border-t" style="border-color: var(--border-hairline);">
+      <div class="flex items-center gap-2">
+        <span>Bonobhumi Creative · Muksudpur College Morr</span>
+      </div>
+      <span>Tap any item card to reassign or edit</span>
     </footer>
 
   </div>
 
   <!-- ========================================================= -->
-  <!-- SHEET 1: TAP-TO-INSPECT & 1-TAP REASSIGN FROSTED SHEET    -->
+  <!-- SHEET 1: TAP-TO-INSPECT & 1-CLICK REASSIGNMENT SHEET      -->
   <!-- ========================================================= -->
   <div id="inspectModal" onclick="if(event.target===this) closeModal('inspectModal')" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-xs">
     <div class="frosted-sheet animate-sheet w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 space-y-6">
-      
+
       <!-- Top Header -->
       <div class="flex items-start justify-between gap-4">
         <div class="space-y-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span id="inspectCode" class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-md" style="background-color: var(--bg-pill); color: var(--text-secondary);">CAM-01</span>
+          <div class="flex items-center gap-2">
+            <span id="inspectCode" class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-md text-[var(--text-secondary)]" style="background-color: var(--bg-pill);">CAM-01</span>
             <span id="inspectCategory" class="text-[12px] text-[var(--text-tertiary)]">Camera</span>
-            <span class="text-[var(--text-tertiary)] opacity-50">·</span>
-            <span class="text-[11px] text-[var(--text-tertiary)]">Muksudpur College Morr</span>
           </div>
-          <h2 id="inspectName" class="text-[21px] font-semibold tracking-[-0.02em]">Sony FX3</h2>
+          <h2 id="inspectName" class="text-[22px] font-semibold tracking-[-0.02em]">Sony FX3</h2>
           <p id="inspectSpecs" class="text-[13px] text-[var(--text-secondary)]">Full-Frame Cinema Line Body</p>
         </div>
 
@@ -486,11 +479,11 @@
       <div class="space-y-2.5">
         <div class="flex items-center justify-between">
           <label class="text-[12px] font-medium text-[var(--text-secondary)]">Assign Custody To</label>
-          <span class="text-[11px] text-[var(--text-tertiary)]">Tap a name to transfer immediately</span>
+          <span class="text-[11px] text-[var(--text-tertiary)]">Tap a name to transfer instantly</span>
         </div>
 
         <div id="inspectHolderPills" class="flex flex-wrap gap-2">
-          <!-- Populated dynamically with all members -->
+          <!-- Populated dynamically with all members including Jawad -->
         </div>
 
         <!-- Optional Handover Note -->
@@ -500,16 +493,16 @@
             id="inspectNoteInput"
             placeholder="Optional handover note (e.g. Studio shoot setup)..."
             class="w-full rounded-xl px-3.5 py-2 text-[12px] placeholder-[var(--text-tertiary)] focus:outline-none"
-            style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline); color: var(--text-primary);"
+            style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);"
           />
         </div>
       </div>
 
-      <!-- Edit Details / Remove Actions -->
+      <!-- Edit & Remove Actions -->
       <div class="pt-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border-hairline);">
         <button type="button" onclick="switchInspectToEdit()" class="spring-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
           <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-          <span>Edit Specs & Condition</span>
+          <span>Edit Specs &amp; Condition</span>
         </button>
 
         <button type="button" onclick="deleteInspectedAsset()" class="spring-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-medium text-rose-500 hover:bg-rose-500/10">
@@ -529,7 +522,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h3 id="assetFormTitle" class="text-[18px] font-semibold tracking-[-0.02em]">Add New Asset</h3>
-          <p class="text-[12px] text-[var(--text-secondary)]">Location: Muksudpur College Morr</p>
+          <p class="text-[12px] text-[var(--text-secondary)]">Muksudpur College Morr</p>
         </div>
         <button onclick="closeModal('assetFormModal')" class="spring-press p-2 rounded-full text-[var(--text-secondary)]" style="background-color: var(--bg-pill);">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -545,7 +538,7 @@
             <input type="text" id="formCode" required placeholder="CAM-05" class="w-full rounded-xl px-3 py-2 text-[13px] font-mono uppercase focus:outline-none" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" />
           </div>
           <div class="col-span-2">
-            <label class="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">Asset Name</label>
+            <label class="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">Item Name</label>
             <input type="text" id="formName" required placeholder="e.g. Sony FE 85mm f/1.4 GM" class="w-full rounded-xl px-3 py-2 text-[13px] focus:outline-none" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" />
           </div>
         </div>
@@ -556,7 +549,7 @@
             <select id="formCategory" class="w-full rounded-xl px-3 py-2 text-[13px] focus:outline-none" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
               <option value="Camera">Camera</option>
               <option value="Lens">Lens</option>
-              <option value="Rig & Audio">Rig & Audio</option>
+              <option value="Rig & Audio">Rig &amp; Audio</option>
               <option value="Light">Light</option>
               <option value="Workstation">Workstation</option>
               <option value="Storage">Storage</option>
@@ -584,12 +577,46 @@
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal('assetFormModal')" class="spring-press px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)]">
+          <button type="button" onclick="closeModal('assetFormModal')" class="spring-press px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)]" style="background-color: var(--bg-pill);">
             Cancel
           </button>
           <button type="submit" class="spring-press px-5 py-2 rounded-full text-[13px] font-medium text-white" style="background-color: var(--accent-green);">
             Save Asset
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- SHEET 3: ADD / EDIT TEAM MEMBER MODAL                     -->
+  <!-- ========================================================= -->
+  <div id="addMemberModal" onclick="if(event.target===this) closeModal('addMemberModal')" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+    <div class="frosted-sheet animate-sheet w-full max-w-xs rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="memberModalTitle" class="text-[16px] font-semibold tracking-[-0.02em]">Add Team Member</h3>
+        <button onclick="closeModal('addMemberModal')" class="spring-press p-1.5 rounded-full text-[var(--text-secondary)]" style="background-color: var(--bg-pill);">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form onsubmit="handleMemberFormSubmit(event)" class="space-y-3">
+        <input type="hidden" id="editMemberId" />
+        <div>
+          <label class="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">Full Name</label>
+          <input type="text" id="newMemberName" required placeholder="e.g. Tanvir" class="w-full rounded-xl px-3.5 py-2 text-[13px] focus:outline-none" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">Role</label>
+          <input type="text" id="newMemberRole" placeholder="e.g. Assistant Editor" class="w-full rounded-xl px-3.5 py-2 text-[13px] focus:outline-none" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button type="button" id="deleteMemberBtn" onclick="deleteCurrentMember()" class="hidden spring-press px-3 py-1.5 rounded-full text-[12px] font-medium text-rose-500 hover:bg-rose-500/10">
+            Delete
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('addMemberModal')" class="spring-press px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)]">Cancel</button>
+            <button type="submit" id="saveMemberSubmitBtn" class="spring-press px-4 py-1.5 rounded-full text-[12px] font-medium text-white" style="background-color: var(--accent-green);">Add</button>
+          </div>
         </div>
       </form>
     </div>
@@ -1057,16 +1084,16 @@ end $$;</pre>
 
       if (mode === 'dark') {
         html.classList.add('dark');
-        icon.setAttribute('data-lucide', 'moon');
-        text.textContent = 'Night';
+        if (icon) icon.setAttribute('data-lucide', 'moon');
+        if (text) text.textContent = 'Night';
       } else {
         html.classList.remove('dark');
-        icon.setAttribute('data-lucide', 'sun');
-        text.textContent = 'Day';
+        if (icon) icon.setAttribute('data-lucide', 'sun');
+        if (text) text.textContent = 'Day';
       }
 
       if (persist) localStorage.setItem(STORAGE_KEYS.THEME, mode);
-      lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
     function toggleTheme() {
@@ -1357,7 +1384,7 @@ end $$;</pre>
       });
 
       html += `
-        <button onclick="openModal('addMemberModal')" class="spring-press shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-tertiary)] hover:text-[var(--text-primary)] border border-dashed" style="border-color: var(--border-hover);">
+        <button onclick="openAddMemberModal()" class="spring-press shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-tertiary)] hover:text-[var(--text-primary)] border border-dashed" style="border-color: var(--border-hover);">
           <i data-lucide="plus" class="w-3.5 h-3.5"></i>
           <span>Add Member</span>
         </button>
@@ -1386,10 +1413,18 @@ end $$;</pre>
           <span class="font-mono text-[12px] text-[var(--text-secondary)] tabular-nums shrink-0">${assignedItems.length} ${assignedItems.length === 1 ? 'item' : 'items'}</span>
         </div>
 
-        <button onclick="exportCustodyExcel()" class="spring-press inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-primary)] shrink-0" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
-          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-forest-500"></i>
-          <span>Export Excel</span>
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          ${!isAll ? `
+            <button onclick="openEditMemberModal('${state.selectedMember.replace(/'/g, "\\'")}')" class="spring-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
+              <i data-lucide="user-pen" class="w-3.5 h-3.5"></i>
+              <span>Edit Profile</span>
+            </button>
+          ` : ''}
+          <button onclick="exportCustodyExcel()" class="spring-press inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-primary)]" style="background-color: var(--bg-pill); border: 1px solid var(--border-hairline);">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-forest-500"></i>
+            <span>Export Excel</span>
+          </button>
+        </div>
       `;
     }
 
@@ -1710,8 +1745,11 @@ end $$;</pre>
     // 6. ADD / EDIT ASSET & TEAM MEMBER FORMS
     // ==========================================
     function populateSelects() {
-      const options = state.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
-      document.getElementById('formHolder').innerHTML = options;
+      const holderSelect = document.getElementById('formHolder');
+      if (!holderSelect) return;
+      holderSelect.innerHTML = state.members
+        .map(m => `<option value="${escapeXml(m.id)}">${escapeXml(m.name)}</option>`)
+        .join('');
     }
 
     function openAddAssetModal() {
@@ -1720,6 +1758,7 @@ end $$;</pre>
       document.getElementById('formCode').value = '';
       document.getElementById('formName').value = '';
       document.getElementById('formCategory').value = 'Camera';
+      populateSelects();
       document.getElementById('formHolder').value = state.selectedMember !== 'All' ? state.selectedMember : 'Rohaan';
       document.getElementById('formSpecs').value = '';
       document.getElementById('formCondition').value = 'Good';
@@ -1734,9 +1773,10 @@ end $$;</pre>
       document.getElementById('formCode').value = asset.code;
       document.getElementById('formName').value = asset.name;
       document.getElementById('formCategory').value = asset.category;
+      populateSelects();
       document.getElementById('formHolder').value = asset.holder;
       document.getElementById('formSpecs').value = asset.specs || '';
-      document.getElementById('formCondition').value = asset.condition === 'Needs Service' ? 'Needs Service' : 'Good';
+      document.getElementById('formCondition').value = asset.condition || 'Good';
       openModal('assetFormModal');
     }
 
@@ -1751,13 +1791,20 @@ end $$;</pre>
       const condition = document.getElementById('formCondition').value;
       const nowIso = new Date().toISOString();
 
+      if (!code || !name) return;
+
       if (editId) {
         const idx = state.assets.findIndex(a => a.id === editId);
         if (idx !== -1) {
           const oldHolder = state.assets[idx].holder;
           const updated = {
             ...state.assets[idx],
-            code, name, category, holder, specs, condition,
+            code,
+            name,
+            category,
+            holder,
+            specs,
+            condition,
             location: LOCKED_LOCATION,
             updatedAt: nowIso
           };
@@ -1787,7 +1834,12 @@ end $$;</pre>
       } else {
         const created = {
           id: 'ast-' + Date.now(),
-          code, name, category, holder, specs, condition,
+          code,
+          name,
+          category,
+          holder,
+          specs,
+          condition,
           location: LOCKED_LOCATION,
           updatedAt: nowIso
         };
@@ -1811,25 +1863,139 @@ end $$;</pre>
       }
     }
 
-    function handleAddMemberSubmit(e) {
+    function openAddMemberModal() {
+      document.getElementById('memberModalTitle').textContent = 'Add Team Member';
+      document.getElementById('editMemberId').value = '';
+      document.getElementById('newMemberName').value = '';
+      document.getElementById('newMemberRole').value = '';
+      document.getElementById('saveMemberSubmitBtn').textContent = 'Add';
+      document.getElementById('deleteMemberBtn').classList.add('hidden');
+      openModal('addMemberModal');
+    }
+
+    function openEditMemberModal(memberId) {
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) return;
+      document.getElementById('memberModalTitle').textContent = 'Edit Profile';
+      document.getElementById('editMemberId').value = member.id;
+      document.getElementById('newMemberName').value = member.name;
+      document.getElementById('newMemberRole').value = member.role || '';
+      document.getElementById('saveMemberSubmitBtn').textContent = 'Save';
+
+      const delBtn = document.getElementById('deleteMemberBtn');
+      if (member.id === 'Office Pool') {
+        delBtn.classList.add('hidden');
+      } else {
+        delBtn.classList.remove('hidden');
+      }
+      openModal('addMemberModal');
+    }
+
+    async function handleMemberFormSubmit(e) {
       e.preventDefault();
+      const editId = document.getElementById('editMemberId').value;
       const name = document.getElementById('newMemberName').value.trim();
       const role = document.getElementById('newMemberRole').value.trim() || 'Creative Team';
       if (!name) return;
 
-      if (state.members.some(m => m.id.toLowerCase() === name.toLowerCase())) {
-        showToast('Member already in roster');
-        return;
+      if (editId) {
+        const idx = state.members.findIndex(m => m.id === editId);
+        if (idx === -1) return;
+
+        if (state.members.some(m => m.id !== editId && m.id.toLowerCase() === name.toLowerCase())) {
+          showToast('Another member already has this name');
+          return;
+        }
+
+        const oldId = state.members[idx].id;
+        state.members[idx] = { id: name, name, role };
+
+        if (state.selectedMember === oldId) {
+          state.selectedMember = name;
+        }
+
+        const affectedAssets = [];
+        if (oldId !== name) {
+          const nowIso = new Date().toISOString();
+          state.assets = state.assets.map(a => {
+            if (a.holder === oldId) {
+              const updated = { ...a, holder: name, updatedAt: nowIso };
+              affectedAssets.push(updated);
+              return updated;
+            }
+            return a;
+          });
+        }
+
+        persistLocal();
+        populateSelects();
+        renderAll();
+        closeModal('addMemberModal');
+        showToast(`Updated ${name}'s profile`);
+
+        for (const asset of affectedAssets) {
+          await syncAssetUpsert(asset);
+        }
+      } else {
+        if (state.members.some(m => m.id.toLowerCase() === name.toLowerCase())) {
+          showToast('Member already in roster');
+          return;
+        }
+
+        state.members.push({ id: name, name, role });
+        persistLocal();
+        populateSelects();
+        renderAll();
+        closeModal('addMemberModal');
+        showToast(`Added ${name} to roster`);
+      }
+    }
+
+    async function deleteCurrentMember() {
+      const targetId = document.getElementById('editMemberId').value;
+      if (!targetId || targetId === 'Office Pool') return;
+
+      const fallbackPool = state.members.some(m => m.id === 'Office Pool') ? 'Office Pool' : 'Unassigned';
+      const nowIso = new Date().toISOString();
+      const reassignedAssets = [];
+
+      state.assets = state.assets.map(a => {
+        if (a.holder === targetId) {
+          const updated = { ...a, holder: fallbackPool, updatedAt: nowIso };
+          reassignedAssets.push(updated);
+          state.logs.unshift({
+            id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            assetCode: updated.code,
+            assetName: updated.name,
+            fromHolder: targetId,
+            toHolder: fallbackPool,
+            location: LOCKED_LOCATION,
+            note: 'Returned automatically after profile removal',
+            timestamp: nowIso
+          });
+          return updated;
+        }
+        return a;
+      });
+
+      state.members = state.members.filter(m => m.id !== targetId);
+      if (state.selectedMember === targetId) {
+        state.selectedMember = 'All';
       }
 
-      state.members.push({ id: name, name, role });
       persistLocal();
       populateSelects();
       renderAll();
-      document.getElementById('newMemberName').value = '';
-      document.getElementById('newMemberRole').value = '';
       closeModal('addMemberModal');
-      showToast(`Added ${name} to roster`);
+      showToast(
+        reassignedAssets.length > 0
+          ? `Removed ${targetId} (${reassignedAssets.length} item${reassignedAssets.length > 1 ? 's' : ''} moved to ${fallbackPool})`
+          : `Removed ${targetId}`
+      );
+
+      for (const asset of reassignedAssets) {
+        await syncAssetUpsert(asset);
+      }
     }
 
     // ==========================================
