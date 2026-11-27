@@ -1243,7 +1243,7 @@ end $$;</pre>
     async function syncAssetUpsert(asset) {
       persistLocal();
       if (state.isCloudConnected && supabaseClient) {
-        await supabaseClient.from('bonobhumi_assets').upsert({
+        const { error } = await supabaseClient.from('bonobhumi_assets').upsert({
           id: asset.id,
           code: asset.code,
           name: asset.name,
@@ -1254,13 +1254,15 @@ end $$;</pre>
           condition: asset.condition || 'Good',
           updated_at: asset.updatedAt || new Date().toISOString()
         }, { onConflict: 'id' });
+        if (error) showToast('Cloud write blocked — run SQL script in Supabase');
       }
     }
 
     async function syncAssetDelete(id) {
       persistLocal();
       if (state.isCloudConnected && supabaseClient) {
-        await supabaseClient.from('bonobhumi_assets').delete().eq('id', id);
+        const { error } = await supabaseClient.from('bonobhumi_assets').delete().eq('id', id);
+        if (error) showToast('Cloud delete blocked — run SQL script in Supabase');
       }
     }
 
@@ -1294,7 +1296,11 @@ end $$;</pre>
         updated_at: a.updatedAt || new Date().toISOString()
       }));
       const { error } = await supabaseClient.from('bonobhumi_assets').upsert(rows, { onConflict: 'id' });
-      if (!error && state.logs.length > 0) {
+      if (error) {
+        if (!silent) showToast('Run SQL setup script in Supabase first');
+        return;
+      }
+      if (state.logs.length > 0) {
         const logRows = state.logs.map(l => ({
           id: l.id,
           asset_code: l.assetCode,
